@@ -59,7 +59,7 @@ public abstract class TrafficLightControllerBlockEntityMixin {
         TrafficLightSchedule schedule = this.getFirstOrMainSchedule();
         if (schedule == null) return;
 
-        int currentTick = Math.max(0, this.ticks - 1);
+        int currentTick = GreenFlashHelper.toCycleTick(schedule, this.ticks);
         for (WorldLocation loc : this.trafficLightLocations) {
             if (loc == null) continue;
             BlockPos lightPos = loc.getLocationBlockPos();

@@ -86,12 +86,31 @@ public class GreenFlashHelper {
 
     private static final class ParsedTimeline {
         final int totalDuration;
+        final int cycleTicks;
         final List<ChangeEvent> events;
 
-        ParsedTimeline(int totalDuration, List<ChangeEvent> events) {
+        ParsedTimeline(int totalDuration, int cycleTicks, List<ChangeEvent> events) {
             this.totalDuration = totalDuration;
+            this.cycleTicks = cycleTicks;
             this.events = events;
         }
+    }
+
+    public static int toCycleTick(TrafficLightSchedule schedule, int rawTicks) {
+        if (schedule == null) {
+            return Math.max(0, rawTicks - 1);
+        }
+        int totalDuration = schedule.getTotalDurationTicks();
+        if (totalDuration <= 0) {
+            return Math.max(0, rawTicks - 1);
+        }
+        boolean loop = schedule.isLoop();
+        int cycleTicks = loop ? (totalDuration + 2) : totalDuration;
+        if (rawTicks <= 0) {
+            return loop ? (cycleTicks - 1) : 0;
+        }
+        int adjusted = rawTicks - 1;
+        return loop ? Math.floorMod(adjusted, cycleTicks) : Math.min(cycleTicks - 1, adjusted);
     }
 
     private static ParsedTimeline parseTimeline(TrafficLightSchedule schedule, int targetPhase, boolean isRemote) {
@@ -107,6 +126,9 @@ public class GreenFlashHelper {
         if (totalDuration <= 0) {
             return null;
         }
+        boolean loop = schedule.isLoop();
+        // Looping TrafficCraft schedules execute ticks 0..totalDuration and reset on tick totalDuration+1.
+        int cycleTicks = loop ? (totalDuration + 2) : totalDuration;
 
         List<ChangeEvent> events = new ArrayList<>();
         int cum = 0;
@@ -128,7 +150,8 @@ public class GreenFlashHelper {
                         }
                     }
                 }
-                events.add(new ChangeEvent(cum % totalDuration, hasGreen, hasRed, hasYellow));
+                int clampedTick = Math.max(0, Math.min(cycleTicks - 1, cum));
+                events.add(new ChangeEvent(clampedTick, hasGreen, hasRed, hasYellow));
             }
         }
 
@@ -148,7 +171,7 @@ public class GreenFlashHelper {
                 dedup.add(ev);
             }
         }
-        return new ParsedTimeline(totalDuration, dedup);
+        return new ParsedTimeline(totalDuration, cycleTicks, dedup);
     }
 
     private static int findActiveIndex(List<ChangeEvent> events, int normT) {
@@ -170,7 +193,7 @@ public class GreenFlashHelper {
             return new SignalPhaseInfo(SignalState.OFF, -1, -1, 0, 0, 0);
         }
 
-        int totalDuration = timeline.totalDuration;
+        int totalDuration = timeline.cycleTicks;
         List<ChangeEvent> events = timeline.events;
         int n = events.size();
         boolean loop = schedule.isLoop();
@@ -273,7 +296,7 @@ public class GreenFlashHelper {
             return new ScheduleTimelineResult(-1, 0, false);
         }
 
-        int totalDuration = timeline.totalDuration;
+        int totalDuration = timeline.cycleTicks;
         List<ChangeEvent> events = timeline.events;
         int normT = Math.floorMod(currentTick, totalDuration);
         int activeIdx = findActiveIndex(events, normT);

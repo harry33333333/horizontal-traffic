@@ -226,7 +226,7 @@ public abstract class TrafficLightBlockEntityMixin implements IGreenFlashConfigu
         }
         if (this.running && controlType == TrafficLightControlType.OWN_SCHEDULE) {
             if (this.schedule != null) {
-                int currentTick = Math.max(0, this.ticker - 1);
+                int currentTick = GreenFlashHelper.toCycleTick(this.schedule, this.ticker);
                 GreenFlashHelper.updateLightState(self, this.schedule, currentTick, this.phaseId, false);
             } else {
                 GreenFlashHelper.clearScheduleRuntimeState(this, gameTime);
