@@ -44,6 +44,13 @@ public abstract class TrafficLightBlockEntityMixin implements IGreenFlashConfigu
     private int horizontal_traffic$countdownNumber = 0;
     private boolean horizontal_traffic$countdownIsGreen = false;
 
+    private int horizontal_traffic$fullRemainingTicks = -1;
+    private int horizontal_traffic$ticksUntilNextGreen = -1;
+    private int horizontal_traffic$cycleDurationTicks = 0;
+    private int horizontal_traffic$greenDurationTicks = 0;
+    private BlockPos horizontal_traffic$boundControllerPos = null;
+    private long horizontal_traffic$lastSignalUpdateGameTime = 0L;
+
     @Override
     public boolean isGreenFlashEnabled() {
         return this.horizontal_traffic$greenFlashEnabled;
@@ -104,6 +111,66 @@ public abstract class TrafficLightBlockEntityMixin implements IGreenFlashConfigu
         this.horizontal_traffic$countdownIsGreen = isGreen;
     }
 
+    @Override
+    public int getFullRemainingTicks() {
+        return this.horizontal_traffic$fullRemainingTicks;
+    }
+
+    @Override
+    public void setFullRemainingTicks(int ticks) {
+        this.horizontal_traffic$fullRemainingTicks = ticks;
+    }
+
+    @Override
+    public int getTicksUntilNextGreen() {
+        return this.horizontal_traffic$ticksUntilNextGreen;
+    }
+
+    @Override
+    public void setTicksUntilNextGreen(int ticks) {
+        this.horizontal_traffic$ticksUntilNextGreen = ticks;
+    }
+
+    @Override
+    public int getCycleDurationTicks() {
+        return this.horizontal_traffic$cycleDurationTicks;
+    }
+
+    @Override
+    public void setCycleDurationTicks(int ticks) {
+        this.horizontal_traffic$cycleDurationTicks = ticks;
+    }
+
+    @Override
+    public int getGreenDurationTicks() {
+        return this.horizontal_traffic$greenDurationTicks;
+    }
+
+    @Override
+    public void setGreenDurationTicks(int ticks) {
+        this.horizontal_traffic$greenDurationTicks = ticks;
+    }
+
+    @Override
+    public BlockPos getBoundControllerPos() {
+        return this.horizontal_traffic$boundControllerPos;
+    }
+
+    @Override
+    public void setBoundControllerPos(BlockPos pos) {
+        this.horizontal_traffic$boundControllerPos = pos;
+    }
+
+    @Override
+    public long getLastSignalUpdateGameTime() {
+        return this.horizontal_traffic$lastSignalUpdateGameTime;
+    }
+
+    @Override
+    public void setLastSignalUpdateGameTime(long gameTime) {
+        this.horizontal_traffic$lastSignalUpdateGameTime = gameTime;
+    }
+
     @Inject(method = "load", at = @At("TAIL"))
     private void onLoad(CompoundTag tag, CallbackInfo ci) {
         if (tag.contains("HT_GreenFlash")) {
@@ -146,19 +213,30 @@ public abstract class TrafficLightBlockEntityMixin implements IGreenFlashConfigu
     private void onTick(Level level, BlockPos pos, BlockState state, CallbackInfo ci) {
         if (level.isClientSide()) return;
         TrafficLightBlockEntity self = (TrafficLightBlockEntity) (Object) this;
+        long gameTime = level.getGameTime();
         if (this.horizontal_traffic$yellowFlashingEnabled) {
+            GreenFlashHelper.clearScheduleRuntimeState(this, gameTime);
             GreenFlashHelper.handleYellowFlashing(self, level);
             GreenFlashHelper.resetCountdown(self);
             return;
         }
-        if (this.running && this.getControlType() == TrafficLightControlType.OWN_SCHEDULE) {
+        TrafficLightControlType controlType = this.getControlType();
+        if (controlType != TrafficLightControlType.REMOTE) {
+            this.horizontal_traffic$boundControllerPos = null;
+        }
+        if (this.running && controlType == TrafficLightControlType.OWN_SCHEDULE) {
             if (this.schedule != null) {
                 int currentTick = Math.max(0, this.ticker - 1);
                 GreenFlashHelper.updateLightState(self, this.schedule, currentTick, this.phaseId, false);
             } else {
+                GreenFlashHelper.clearScheduleRuntimeState(this, gameTime);
                 GreenFlashHelper.resetCountdown(self);
             }
-        } else if (this.getControlType() != TrafficLightControlType.REMOTE) {
+        } else if (controlType == TrafficLightControlType.STATIC) {
+            GreenFlashHelper.updateStaticLightState(self, gameTime);
+            GreenFlashHelper.resetCountdown(self);
+        } else if (controlType != TrafficLightControlType.REMOTE) {
+            GreenFlashHelper.clearScheduleRuntimeState(this, gameTime);
             GreenFlashHelper.resetCountdown(self);
         }
     }

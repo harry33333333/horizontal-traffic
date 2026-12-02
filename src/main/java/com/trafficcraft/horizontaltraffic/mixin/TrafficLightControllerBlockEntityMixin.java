@@ -36,7 +36,24 @@ public abstract class TrafficLightControllerBlockEntityMixin {
 
     @Inject(method = "instanceTick(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)V", at = @At("TAIL"))
     private void onInstanceTick(Level level, BlockPos pos, BlockState state, CallbackInfo ci) {
-        if (level.isClientSide() || !this.running || this.trafficLightLocations == null) {
+        if (level.isClientSide() || this.trafficLightLocations == null) {
+            return;
+        }
+        BlockPos controllerPos = pos.immutable();
+        if (!this.running) {
+            long gameTime = level.getGameTime();
+            for (WorldLocation loc : this.trafficLightLocations) {
+                if (loc == null) continue;
+                BlockPos lightPos = loc.getLocationBlockPos();
+                if (lightPos != null && level.isLoaded(lightPos)) {
+                    BlockEntity be = level.getBlockEntity(lightPos);
+                    if (be instanceof TrafficLightBlockEntity light && light.getControlType() == TrafficLightControlType.REMOTE) {
+                        IGreenFlashConfigurable configurable = (IGreenFlashConfigurable) light;
+                        configurable.setBoundControllerPos(controllerPos);
+                        GreenFlashHelper.clearScheduleRuntimeState(configurable, gameTime);
+                    }
+                }
+            }
             return;
         }
         TrafficLightSchedule schedule = this.getFirstOrMainSchedule();
@@ -50,6 +67,7 @@ public abstract class TrafficLightControllerBlockEntityMixin {
                 BlockEntity be = level.getBlockEntity(lightPos);
                 if (be instanceof TrafficLightBlockEntity light) {
                     if (light.getControlType() == TrafficLightControlType.REMOTE) {
+                        ((IGreenFlashConfigurable) light).setBoundControllerPos(controllerPos);
                         GreenFlashHelper.updateLightState(light, schedule, currentTick, light.getPhaseId(), true);
                     }
                 }
